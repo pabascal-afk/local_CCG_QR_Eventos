@@ -1,0 +1,7 @@
+node_modules/
+data/db.json
+data/db.json.tmp
+data/certs/
+*.log
+.DS_Store
+Thumbs.db

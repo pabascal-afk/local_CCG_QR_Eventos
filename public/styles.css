@@ -1,0 +1,163 @@
+html, body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background-color: #e2e8f0;
+  color: #0f172a;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.print-exact {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+  color-adjust: exact !important;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 1200px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background-color: #f8fafc;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 50px -15px rgba(15, 23, 42, 0.15);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.ticket-divider {
+  position: relative;
+  border-top: 2px dashed #cbd5e1;
+}
+.ticket-divider::before,
+.ticket-divider::after {
+  content: '';
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  background-color: #f8fafc;
+  border-radius: 9999px;
+}
+.ticket-divider::before {
+  left: -12px;
+  box-shadow: inset -2px 0 0 rgba(15, 23, 42, 0.12);
+}
+.ticket-divider::after {
+  right: -12px;
+  box-shadow: inset 2px 0 0 rgba(15, 23, 42, 0.12);
+}
+
+@keyframes slideUpFade {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.toast-anim {
+  animation: slideUpFade 0.22s ease-out forwards;
+}
+
+.qr-box img,
+.qr-box canvas {
+  width: 128px !important;
+  height: 128px !important;
+  display: block;
+  margin: 0 auto;
+}
+
+/* =====================================================================
+   IMPRESIÓN: 4 PASES VERTICALES POR HOJA (CUADRÍCULA 2x2 CON GUÍAS)
+   ===================================================================== */
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 6mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
+  .app-shell {
+    max-width: none !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  #tab-pases {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #passes-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 5mm !important;
+    padding: 0 !important;
+  }
+
+  body.printing-single .pass-wrapper:not(.print-target) {
+    display: none !important;
+  }
+
+  body.printing-student-pack #tab-pases {
+    display: none !important;
+  }
+
+  body.printing-student-pack #student-print-stage {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 5mm !important;
+    padding: 0 !important;
+  }
+
+  .pass-wrapper {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    border: 1px dashed #94a3b8 !important;
+    padding: 2.5mm !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+  }
+
+  .wallet-pass {
+    box-shadow: none !important;
+    border-radius: 12px !important;
+    height: 120mm !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+  }
+
+  .ticket-divider::before,
+  .ticket-divider::after {
+    display: none !important;
+  }
+
+  .pass-actions,
+  .checkin-badge {
+    display: none !important;
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "ccg-qr-eventos",
+  "version": "1.0.0",
+  "description": "App local multi-evento de invitaciones y control de acceso QR para red LAN del Colegio Cerro Grande",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["qr", "eventos", "colegio", "asistencia", "lan"],
+  "author": "Pedro Abascal <pabascal@colegiocerrogrande.cl>",
+  "license": "ISC"
+}

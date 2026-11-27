@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>QR Eventos • Control de Acceso LAN | Colegio Cerro Grande</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/qrious@4.0.2/dist/qrious.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- HEADER SUPERIOR COMPACTO -->
+    <header class="no-print sticky top-0 z-30 bg-slate-900 text-white px-4 py-3 shadow-md">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shrink-0 border border-blue-400/30 shadow">
+            <svg class="w-5 h-5 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 id="header-event-title" class="font-serif text-base md:text-lg font-bold leading-tight truncate">Licenciatura 2026</h1>
+              <span id="sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                LAN En Vivo
+              </span>
+            </div>
+            <p id="header-subtitle" class="text-[11px] text-slate-400 truncate">Colegio Cerro Grande • QR Eventos</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-xl px-2 py-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 hidden sm:inline">Evento:</span>
+            <select id="event-selector" onchange="onEventSelectorChange(this.value)" class="bg-slate-800 text-white text-xs font-bold outline-none max-w-[180px] md:max-w-[230px] cursor-pointer"></select>
+            <button onclick="openNewEventModal()" title="Crear nuevo evento" class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition shrink-0">
+              + Evento
+            </button>
+          </div>
+
+          <button onclick="printFilteredBatch()" class="shrink-0 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" /></svg>
+            Imprimir (<span id="header-print-count">0</span>)
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ÁREA PRINCIPAL -->
+    <main class="flex-1 pb-24">
+
+      <!-- ===================================================================
+           PESTAÑA 1: PASES DIGITALES
+           =================================================================== -->
+      <section id="tab-pases" class="p-4 md:p-6 space-y-4">
+        <div class="no-print space-y-2.5 bg-white p-3.5 md:p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+            <input id="filter-search" type="text" placeholder="Buscar invitado, RUT, estudiante/responsable o código..." class="w-full pl-9 pr-8 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none" />
+            <button id="btn-clear-search" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          <div id="row-filter-bar" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button onclick="setRowFilter('all')" id="pill-row-all" class="row-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition">
+              Todos (<span id="cnt-all">0</span>)
+            </button>
+            <button onclick="setRowFilter('F1')" id="pill-row-F1" class="row-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 flex items-center gap-1.5 transition">
+              <span class="w-2.5 h-2.5 rounded-xs bg-blue-700 inline-block"></span>
+              1ª Fila Azul (<span id="cnt-f1">0</span>)
+            </button>
+            <button onclick="setRowFilter('F2')" id="pill-row-F2" class="row-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-800 border-2 border-slate-800 flex items-center gap-1.5 transition">
+              <span class="w-2.5 h-2.5 rounded-xs bg-white border-2 border-slate-800 inline-block"></span>
+              2ª Fila Blanco (<span id="cnt-f2">0</span>)
+            </button>
+          </div>
+
+          <div id="course-filter-bar" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <!-- Generado dinámicamente según los cursos/sectores del evento -->
+          </div>
+        </div>
+
+        <div id="passes-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <!-- Renderizado dinámicamente -->
+        </div>
+
+        <div id="empty-passes" class="no-print hidden bg-white rounded-2xl p-8 text-center border border-slate-200">
+          <p class="text-sm font-bold text-slate-700">No se encontraron pases en este evento</p>
+          <p class="text-xs text-slate-500 mt-1">Prueba limpiando el buscador, cambiando los filtros o importando una lista en Ajustes.</p>
+          <button onclick="resetAllFilters()" class="mt-3 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Ver todos los pases</button>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PESTAÑA 2: ENVIAR POR CORREO
+           =================================================================== -->
+      <section id="tab-enviar" class="no-print hidden p-4 md:p-6 space-y-4">
+        <div class="bg-slate-900 text-white rounded-2xl p-4 md:p-5 shadow-md flex items-center justify-between gap-3">
+          <div>
+            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Envío de Invitaciones</p>
+            <p class="text-2xl font-black mt-0.5">
+              <span id="send-cnt-sent">0</span>
+              <span class="text-sm font-semibold text-slate-400">/ <span id="send-cnt-total">0</span> familias / grupos</span>
+            </p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Descarga el pack PNG y adjúntalo en Gmail (estado compartido en LAN)</p>
+          </div>
+          <div id="send-pct-badge" class="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-300 font-black text-sm shrink-0">
+            0%
+          </div>
+        </div>
+
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+            <input id="send-search" type="text" placeholder="Buscar estudiante, correo o curso..." class="w-full pl-9 pr-8 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none" />
+            <button id="btn-clear-send-search" onclick="clearSendSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button onclick="setSendStatusFilter('all')" id="pill-send-all" class="send-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition">
+              Todos (<span id="send-tab-all">0</span>)
+            </button>
+            <button onclick="setSendStatusFilter('pending')" id="pill-send-pending" class="send-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 transition">
+              Pendientes (<span id="send-tab-pending">0</span>)
+            </button>
+            <button onclick="setSendStatusFilter('sent')" id="pill-send-sent" class="send-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 transition">
+              Enviados (<span id="send-tab-sent">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <div id="send-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+
+        <div id="empty-send" class="hidden bg-white rounded-2xl p-8 text-center border border-slate-200">
+          <p class="text-sm font-bold text-slate-700">No hay registros en esta vista</p>
+          <p class="text-xs text-slate-500 mt-1">Prueba cambiando el filtro o limpiando la búsqueda.</p>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PESTAÑA 3: ESCÁNER QR (OPTIMIZADO PARA TABLETS EN PUERTA)
+           =================================================================== -->
+      <section id="tab-escaner" class="no-print hidden p-4 md:p-6 space-y-4">
+        <div id="http-camera-notice" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-amber-950 space-y-0.5">
+            <p class="font-extrabold">Cámara en vivo en red local requiere HTTPS</p>
+            <p class="text-amber-800">En HTTP puedes usar el botón <strong>"Escanear desde Foto / Cámara"</strong> o abrir la versión HTTPS segura en esta tablet.</p>
+          </div>
+          <a id="btn-open-https" href="#" class="hidden px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 shadow-xs">
+            Abrir Modo Cámara HTTPS
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+          <!-- Columna Izquierda: Visor de Cámara y Captura -->
+          <div class="space-y-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-slate-900">Escáner QR de Puerta</h3>
+                <div class="flex items-center gap-2">
+                  <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                    <input id="toggle-sound" type="checkbox" checked class="rounded text-blue-600 w-3.5 h-3.5" />
+                    Sonido
+                  </label>
+                  <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                    <input id="toggle-autocheckin" type="checkbox" checked class="rounded text-blue-600 w-3.5 h-3.5" />
+                    Auto-ingreso
+                  </label>
+                </div>
+              </div>
+
+              <div class="relative bg-slate-900 rounded-xl overflow-hidden min-h-[240px] md:min-h-[280px] flex items-center justify-center">
+                <div id="qr-reader" class="w-full"></div>
+                <div id="cam-placeholder" class="text-center p-5 text-slate-400">
+                  <svg class="w-10 h-10 mx-auto mb-2 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" /></svg>
+                  <p class="text-xs font-medium text-slate-300">Cámara detenida</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button id="btn-start-cam" onclick="startCamera()" class="py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-sm font-bold shadow transition">
+                  Iniciar Escáner en Vivo
+                </button>
+                <button id="btn-stop-cam" onclick="stopCamera()" class="hidden py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow transition">
+                  Detener Cámara
+                </button>
+                <label class="cursor-pointer py-3 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow transition text-center">
+                  <svg class="w-4 h-4 text-amber-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" /></svg>
+                  Escanear Foto
+                  <input type="file" accept="image/*" capture="environment" onchange="handleScanPhoto(event)" class="hidden" />
+                </label>
+              </div>
+              <p id="cam-error" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5">
+              <h3 class="text-sm font-bold text-slate-900">Verificación Manual (o Lector USB/Bluetooth)</h3>
+              <form onsubmit="handleManualVerify(event)" class="flex gap-2">
+                <input id="manual-input" type="text" placeholder="Código, firma (6 car.) o RUT" class="flex-1 px-3 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" />
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold shrink-0 active:scale-95 transition">
+                  Validar
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Columna Derecha: Resultado Gigante -->
+          <div id="scan-result-box" class="bg-white rounded-2xl p-6 md:p-8 border-2 border-dashed border-slate-300 text-center space-y-2 min-h-[260px] flex flex-col items-center justify-center">
+            <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" /></svg>
+            </div>
+            <h2 class="text-lg font-bold text-slate-800">Listo para verificar acceso</h2>
+            <p class="text-xs text-slate-500 max-w-xs">Escanea el QR con la tablet o ingresa el código / RUT manualmente. Los ingresos se sincronizan al instante en todas las tabletas.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PESTAÑA 4: ASISTENCIA EN TIEMPO REAL
+           =================================================================== -->
+      <section id="tab-asistencia" class="no-print hidden p-4 md:p-6 space-y-4">
+        <div class="bg-slate-900 text-white rounded-2xl p-4 md:p-5 shadow-md space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Asistencia Total en Tiempo Real</p>
+              <p class="text-3xl font-black mt-0.5"><span id="att-total-in">0</span> <span class="text-base font-semibold text-slate-400">/ <span id="att-total-all">0</span></span></p>
+            </div>
+            <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 font-black text-base" id="att-total-pct">
+              0%
+            </div>
+          </div>
+
+          <div id="att-rows-bars" class="space-y-2.5 pt-2 border-t border-slate-800">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-bold text-blue-300 flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-xs bg-blue-500 inline-block"></span> Primera Fila (Azul)
+                </span>
+                <span class="font-mono text-slate-300"><span id="att-f1-in">0</span> / <span id="att-f1-all">0</span></span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="bar-f1" class="h-full bg-blue-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-bold text-white flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-xs bg-white inline-block"></span> Segunda Fila (Blanco)
+                </span>
+                <span class="font-mono text-slate-300"><span id="att-f2-in">0</span> / <span id="att-f2-all">0</span></span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="bar-f2" class="h-full bg-white rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 max-w-md">
+          <button onclick="exportAttendanceCSV()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+            Exportar CSV
+          </button>
+          <button onclick="openResetModal()" class="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">
+            Reiniciar Ingresos
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Ingresos Registrados</h3>
+            <span class="text-[11px] text-slate-400">Sincronizado entre todas las tabletas</span>
+          </div>
+          <div id="attendance-list" class="divide-y divide-slate-100 max-h-[480px] overflow-y-auto">
+            <div class="p-8 text-center text-xs text-slate-400">Aún no se registran ingresos.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PESTAÑA 5: AJUSTES, EVENTOS E IMPORTACIÓN
+           =================================================================== -->
+      <section id="tab-ajustes" class="no-print hidden p-4 md:p-6 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+          <!-- Conexión desde Tabletas (LAN) -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+            <h2 class="text-sm font-bold text-slate-900">Acceso desde Tabletas en Red LAN</h2>
+            <p class="text-xs text-slate-500">Escanea este código QR desde la cámara de una tablet o abre una de estas direcciones en el navegador:</p>
+            <div class="flex flex-col sm:flex-row items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div id="lan-access-qr" class="qr-box w-[128px] h-[128px] bg-white p-1.5 rounded-xl border border-slate-200 shrink-0 flex items-center justify-center"></div>
+              <div class="space-y-1.5 text-xs min-w-0 w-full">
+                <div>
+                  <p class="text-[10px] font-bold uppercase text-slate-400">Nombre amigable (Proxy :80)</p>
+                  <p class="font-mono font-bold text-blue-700 truncate">http://qr.ccg</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold uppercase text-slate-400">IP Local Directa</p>
+                  <p id="lan-http-url" class="font-mono font-bold text-slate-800 truncate">http://127.0.0.1:3800</p>
+                </div>
+                <div id="lan-https-wrap" class="hidden">
+                  <p class="text-[10px] font-bold uppercase text-emerald-600">HTTPS (Cámara en vivo en tablet)</p>
+                  <p id="lan-https-url" class="font-mono font-bold text-emerald-700 truncate"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Gestión del Evento Activo -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-bold text-slate-900">Evento Activo</h2>
+              <button onclick="openNewEventModal()" class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">+ Nuevo Evento</button>
+            </div>
+            <div class="space-y-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nombre del evento</label>
+                <input id="edit-event-name" type="text" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Prefijo QR</label>
+                  <input id="edit-event-prefix" type="text" maxlength="8" class="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none" />
+                </div>
+                <div class="flex items-end pb-1">
+                  <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input id="edit-event-userows" type="checkbox" class="rounded text-blue-600 w-4 h-4" />
+                    Usar 1ª / 2ª Fila (Azul/Blanco)
+                  </label>
+                </div>
+              </div>
+              <div class="flex gap-2 pt-1">
+                <button onclick="saveCurrentEventSettings()" class="flex-1 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                  Guardar Cambios
+                </button>
+                <button id="btn-delete-event" onclick="openDeleteEventModal()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">
+                  Eliminar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Imprimir Lote -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5">
+            <h2 class="text-sm font-bold text-slate-900">Impresión en Lote (2×2 por Hoja)</h2>
+            <p class="text-xs text-slate-500">Imprime los pases actualmente filtrados en cuadrícula de 4 por página Carta/A4 con guías de corte y colores exactos.</p>
+            <button onclick="printFilteredBatch()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 shadow">
+              <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" /></svg>
+              Imprimir Lote Filtrado
+            </button>
+          </div>
+
+          <!-- Importar CSV de Google Sheets -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-bold text-slate-900">Importar Invitados (CSV / Sheets)</h2>
+              <button id="btn-restore-default" onclick="restoreDefaultDataset()" class="text-[11px] font-bold text-blue-700 hover:underline">
+                Restaurar Licenciatura (227)
+              </button>
+            </div>
+            <p class="text-xs text-slate-500">Acepta filas de Google Sheets (formato Licenciatura) o CSV simple: <code>Invitado, RUT, Estudiante/Grupo, Curso/Sector</code>.</p>
+
+            <label class="cursor-pointer w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-2 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg>
+              Subir archivo .CSV
+              <input type="file" accept=".csv,.tsv,.txt" onchange="handleCSVUpload(event)" class="hidden" />
+            </label>
+
+            <textarea id="csv-textarea" rows="4" placeholder="Pega aquí las filas de Google Sheets o CSV..." class="w-full p-2.5 text-xs font-mono rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none"></textarea>
+
+            <button onclick="processCSVImport()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow">
+              Procesar e Importar al Evento Activo
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ESCENARIO OCULTO PARA IMPRIMIR PACK DE UN ESTUDIANTE EN 1 HOJA 2x2 -->
+    <div id="student-print-stage" class="hidden"></div>
+
+    <!-- BARRA DE NAVEGACIÓN INFERIOR FIJA -->
+    <nav class="no-print fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-3xl md:mb-3 md:rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 px-2 py-2 z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.10)]">
+      <div class="grid grid-cols-5 gap-1">
+        <button onclick="switchTab('pases')" id="bnav-pases" class="bnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-blue-700 bg-blue-50 font-bold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 0 1 0 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 0 1 0-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375Z" /></svg>
+          <span class="text-[11px] mt-0.5">Pases</span>
+        </button>
+
+        <button onclick="switchTab('enviar')" id="bnav-enviar" class="bnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" /></svg>
+          <span class="text-[11px] mt-0.5">Enviar</span>
+        </button>
+
+        <button onclick="switchTab('escaner')" id="bnav-escaner" class="bnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" /></svg>
+          <span class="text-[11px] mt-0.5">Escáner</span>
+        </button>
+
+        <button onclick="switchTab('asistencia')" id="bnav-asistencia" class="bnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+          <span class="text-[11px] mt-0.5">Asistencia</span>
+        </button>
+
+        <button onclick="switchTab('ajustes')" id="bnav-ajustes" class="bnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
+          <span class="text-[11px] mt-0.5">Ajustes</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- MODAL: NUEVO EVENTO -->
+  <div id="new-event-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="submitNewEvent(event)" class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3">
+      <h3 class="text-base font-bold text-slate-900">Crear Nuevo Evento QR</h3>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del evento *</label>
+        <input id="new-ev-name" type="text" required placeholder="Ej: Acto Día del Profesor 2026" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Subtítulo en el pase</label>
+        <input id="new-ev-subtitle" type="text" placeholder="Ej: Ceremonia Oficial • Colegio Cerro Grande" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Prefijo QR</label>
+          <input id="new-ev-prefix" type="text" maxlength="8" placeholder="Ej: ACTO26" class="w-full px-3 py-2 text-sm font-mono uppercase rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none" />
+        </div>
+        <div class="flex items-end pb-2">
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input id="new-ev-userows" type="checkbox" class="rounded text-blue-600 w-4 h-4" />
+            Filas Azul/Blanco
+          </label>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeNewEventModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancelar</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Crear Evento</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL: REINICIAR INGRESOS -->
+  <div id="reset-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl space-y-3">
+      <h3 class="text-base font-bold text-slate-900">¿Reiniciar ingresos?</h3>
+      <p class="text-xs text-slate-600">Se borrarán todas las marcas de asistencia de este evento en el servidor para todas las tabletas. Los pases y QR no se modifican.</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeResetModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancelar</button>
+        <button onclick="confirmResetCheckins()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Sí, reiniciar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ELIMINAR EVENTO -->
+  <div id="delete-event-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl space-y-3">
+      <h3 class="text-base font-bold text-slate-900">¿Eliminar este evento?</h3>
+      <p class="text-xs text-slate-600">Se eliminarán sus invitados y registros de asistencia. Esta acción no se puede deshacer.</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeDeleteEventModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancelar</button>
+        <button onclick="confirmDeleteEvent()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR DE TOASTS -->
+  <div id="toast-container" class="no-print fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-md px-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
