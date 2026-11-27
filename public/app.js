@@ -1764,7 +1764,41 @@ async function confirmDeleteEvent() {
 
 function handleCSVUpload(e) {
   const file = e.target.files && e.target.files[0];
+  e.target.value = '';
   if (!file) return;
+
+  const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+  if (isExcel) {
+    if (typeof XLSX === 'undefined') {
+      showToast('Librería Excel no disponible. Recarga la página.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const data = new Uint8Array(ev.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) {
+          showToast('El archivo Excel no tiene hojas.', 'warning');
+          return;
+        }
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { header: 1, defval: '', raw: false });
+        const tsv = rows
+          .filter((r) => Array.isArray(r) && r.some((cell) => String(cell || '').trim() !== ''))
+          .map((r) => r.map((cell) => String(cell || '').replace(/[\r\n\t]+/g, ' ').trim()).join('\t'))
+          .join('\n');
+        document.getElementById('csv-textarea').value = tsv;
+        showToast(`Excel "${file.name}" cargado. Presiona "Procesar e Importar".`, 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('No se pudo leer el archivo Excel.', 'error');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    return;
+  }
+
   const reader = new FileReader();
   reader.onload = (ev) => {
     document.getElementById('csv-textarea').value = ev.target.result || '';
@@ -1859,14 +1893,23 @@ async function processCSVImport() {
     return;
   }
 
+  const modeEl = document.querySelector('input[name="import-mode"]:checked');
+  const mode = modeEl ? modeEl.value : 'merge';
+
   try {
-    await apiFetch(`/api/events/${encodeURIComponent(currentEvent.id)}/import`, {
+    const res = await apiFetch(`/api/events/${encodeURIComponent(currentEvent.id)}/import`, {
       method: 'POST',
-      body: JSON.stringify({ students: imported }),
+      body: JSON.stringify({ students: imported, mode }),
     });
+    document.getElementById('csv-textarea').value = '';
     await refreshEventsListAndSelect(currentEvent.id);
     switchTab('pases');
-    showToast(`Importados ${studentsData.length} registros (${invitations.length} pases).`, 'success');
+    if (mode === 'merge') {
+      const dupMsg = res.skippedDuplicates ? ` (${res.skippedDuplicates} duplicado(s) omitido(s))` : '';
+      showToast(`Agregados ${res.addedGuests} invitado(s) nuevo(s)${dupMsg}. Total: ${invitations.length} pases.`, 'success');
+    } else {
+      showToast(`Lista reemplazada: ${studentsData.length} registros (${invitations.length} pases).`, 'success');
+    }
   } catch (err) {
     showToast(err.message, 'error');
   }

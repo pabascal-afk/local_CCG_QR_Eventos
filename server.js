@@ -580,13 +580,93 @@ async function handleApi(req, res, pathname) {
       if (!Array.isArray(body.students)) {
         return sendJson(res, 400, { error: 'Lista de estudiantes/invitados inválida.' });
       }
-      ev.students = body.students;
-      if (body.replaceCheckins) {
-        ev.checkins = {};
+      const mode = body.mode === 'replace' ? 'replace' : 'merge';
+      let addedStudents = 0;
+      let addedGuests = 0;
+      let skippedDuplicates = 0;
+
+      if (mode === 'replace') {
+        ev.students = body.students;
+        addedStudents = body.students.length;
+        addedGuests = countGuestsInStudents(body.students);
+        if (body.replaceCheckins) {
+          ev.checkins = {};
+        }
+      } else {
+        ev.students = Array.isArray(ev.students) ? ev.students : [];
+        const normText = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const normRut = (v) => String(v || '').replace(/[^0-9kK]/g, '').toUpperCase();
+
+        for (const incoming of body.students) {
+          if (!incoming || !String(incoming.student || '').trim()) continue;
+          const inStudent = String(incoming.student).trim();
+          const inCourse = String(incoming.course || 'General').trim();
+          const inEmail = String(incoming.email || '').trim();
+          const inGuests = Array.isArray(incoming.guests) ? incoming.guests : [];
+          if (!inGuests.length) continue;
+
+          const existing = ev.students.find(
+            (s) => normText(s.student) === normText(inStudent) && normText(s.course) === normText(inCourse)
+          );
+
+          if (existing) {
+            if (!String(existing.email || '').trim() && inEmail) {
+              existing.email = inEmail;
+            }
+            existing.guests = Array.isArray(existing.guests) ? existing.guests : [];
+            for (const g of inGuests) {
+              const gName = String((g && g[0]) || '').trim();
+              const gRut = String((g && g[1]) || '').trim();
+              if (!gName) continue;
+              const gRutDigits = normRut(gRut);
+              const gNameNorm = normText(gName);
+              const dup = existing.guests.some((eg) => {
+                const egNameNorm = normText(eg && eg[0]);
+                const egRutDigits = normRut(eg && eg[1]);
+                if (gRutDigits.length >= 6 && egRutDigits === gRutDigits) return true;
+                return egNameNorm === gNameNorm;
+              });
+              if (dup) {
+                skippedDuplicates++;
+              } else {
+                existing.guests.push(g.length > 2 ? [gName, gRut, g[2]] : [gName, gRut]);
+                addedGuests++;
+              }
+            }
+          } else {
+            const cleanGuests = [];
+            for (const g of inGuests) {
+              const gName = String((g && g[0]) || '').trim();
+              const gRut = String((g && g[1]) || '').trim();
+              if (!gName) continue;
+              cleanGuests.push(g.length > 2 ? [gName, gRut, g[2]] : [gName, gRut]);
+            }
+            if (cleanGuests.length) {
+              ev.students.push({
+                student: inStudent,
+                course: inCourse,
+                email: inEmail,
+                ...(incoming.exceptional ? { exceptional: true } : {}),
+                guests: cleanGuests,
+              });
+              addedStudents++;
+              addedGuests += cleanGuests.length;
+            }
+          }
+        }
       }
+
       saveDb(db);
       broadcastEvent(ev.id, 'reload', { event: ev });
-      return sendJson(res, 200, { ok: true, event: ev, summary: summarizeEvent(ev) });
+      return sendJson(res, 200, {
+        ok: true,
+        mode,
+        addedStudents,
+        addedGuests,
+        skippedDuplicates,
+        event: ev,
+        summary: summarizeEvent(ev),
+      });
     }
 
     // POST /api/events/:id/restore-default

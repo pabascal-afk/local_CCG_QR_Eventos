@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ccg-qr-eventos-v1';
+const CACHE_NAME = 'ccg-qr-eventos-v2';
 const ASSETS = [
   '/',
   '/index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   '/vendor/html2canvas.min.js',
   '/vendor/jszip.min.js',
   '/vendor/html5-qrcode.min.js',
+  '/vendor/xlsx.full.min.js',
 ];
 
 self.addEventListener('install', (event) => {
