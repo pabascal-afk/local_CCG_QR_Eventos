@@ -20,12 +20,19 @@ let searchQuery = '';
 let sendStatusFilter = 'all';
 let sendSearchQuery = '';
 
-// Escáner QR y SSE
+// Escáner QR, SSE y Cola Offline
 let html5QrScanner = null;
 let isCameraRunning = false;
 let lastScannedCode = '';
 let lastScannedTime = 0;
 let eventSource = null;
+let isOnline = navigator.onLine !== false;
+let isSyncing = false;
+let pendingQueue = [];
+
+const CACHE_EVENTS_KEY = 'ccg_qr_cache_events_v1';
+const CACHE_EVENT_PREFIX = 'ccg_qr_cache_event_v1_';
+const PENDING_QUEUE_KEY = 'ccg_qr_pending_queue_v1';
 
 // =========================================================================
 // UTILIDADES
@@ -123,32 +130,233 @@ function playBeep(kind) {
 }
 
 async function apiFetch(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Error HTTP ${res.status}`);
+  const timeoutMs = options.timeoutMs || 5000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      signal: controller.signal,
+      ...options,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `Error HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
+}
+
+// =========================================================================
+// CACHÉ LOCAL Y COLA OFFLINE
+// =========================================================================
+function loadPendingQueue() {
+  try {
+    const raw = localStorage.getItem(PENDING_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    pendingQueue = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    pendingQueue = [];
+  }
+}
+
+function savePendingQueue() {
+  try {
+    localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(pendingQueue));
+  } catch {}
+}
+
+function saveEventsCache(summaryList) {
+  try {
+    localStorage.setItem(CACHE_EVENTS_KEY, JSON.stringify(summaryList || []));
+  } catch {}
+}
+
+function loadEventsCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_EVENTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveEventCache(ev) {
+  if (!ev || !ev.id) return;
+  try {
+    localStorage.setItem(CACHE_EVENT_PREFIX + ev.id, JSON.stringify(ev));
+  } catch {}
+}
+
+function loadEventCache(eventId) {
+  if (!eventId) return null;
+  try {
+    const raw = localStorage.getItem(CACHE_EVENT_PREFIX + eventId);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergePendingIntoCheckins(eventId, baseCheckins) {
+  const merged = { ...(baseCheckins || {}) };
+  const actions = pendingQueue
+    .filter((a) => a.eventId === eventId)
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  for (const act of actions) {
+    if (act.type === 'checkin') {
+      if (!merged[act.code] || act.ts < (merged[act.code].ts || Infinity)) {
+        merged[act.code] = { time: act.time, ts: act.ts, device: act.device || '' };
+      }
+    } else if (act.type === 'remove') {
+      if (merged[act.code] && act.ts >= (merged[act.code].ts || 0)) {
+        delete merged[act.code];
+      }
+    }
+  }
+  return merged;
+}
+
+function enqueueOfflineAction(action) {
+  // Reemplazar acción opuesta pendiente para el mismo código si es más antigua
+  pendingQueue = pendingQueue.filter(
+    (a) => !(a.eventId === action.eventId && a.code === action.code && a.ts <= action.ts)
+  );
+  pendingQueue.push(action);
+  savePendingQueue();
+  renderSyncBadge();
+}
+
+function renderSyncBadge() {
+  const badge = document.getElementById('sync-badge');
+  if (!badge) return;
+  const pendingCount = pendingQueue.length;
+
+  if (isSyncing) {
+    badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/30 shrink-0 cursor-pointer';
+    badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span> Sincronizando (${pendingCount})...`;
+    return;
+  }
+
+  if (!isOnline) {
+    badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-200 border border-amber-400/40 shrink-0 cursor-pointer';
+    badge.innerHTML = pendingCount > 0
+      ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Sin red • ${pendingCount} pend.`
+      : `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Modo local (sin red)`;
+    return;
+  }
+
+  if (pendingCount > 0) {
+    badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-200 border border-amber-400/40 shrink-0 cursor-pointer';
+    badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> ${pendingCount} por sincronizar`;
+    return;
+  }
+
+  badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0 cursor-pointer';
+  badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> LAN En Vivo';
+}
+
+function setSyncIndicator(online) {
+  isOnline = online;
+  renderSyncBadge();
+}
+
+async function syncPendingAndRefresh(showFeedback = false) {
+  if (isSyncing) return;
+  if (navigator.onLine === false) {
+    setSyncIndicator(false);
+    return;
+  }
+
+  isSyncing = true;
+  renderSyncBadge();
+
+  try {
+    // 1. Verificar conectividad real al servidor LAN
+    await apiFetch('/api/health', { timeoutMs: 3000 });
+    isOnline = true;
+
+    // 2. Subir acciones pendientes agrupadas por evento
+    if (pendingQueue.length > 0) {
+      const grouped = new Map();
+      for (const act of pendingQueue) {
+        if (!grouped.has(act.eventId)) grouped.set(act.eventId, []);
+        grouped.get(act.eventId).push(act);
+      }
+
+      const syncedEventIds = new Set();
+      let totalSynced = 0;
+
+      for (const [evId, actions] of grouped.entries()) {
+        try {
+          const res = await apiFetch(`/api/events/${encodeURIComponent(evId)}/sync`, {
+            method: 'POST',
+            body: JSON.stringify({ actions }),
+            timeoutMs: 6000,
+          });
+          syncedEventIds.add(evId);
+          totalSynced += actions.length;
+          if (currentEvent && currentEvent.id === evId) {
+            currentEvent.checkins = res.checkins || {};
+            checkins = { ...currentEvent.checkins };
+            saveEventCache(currentEvent);
+          }
+        } catch (err) {
+          // Si el evento fue borrado (404), descartar sus pendientes
+          if (err && err.status === 404) {
+            syncedEventIds.add(evId);
+          }
+        }
+      }
+
+      if (syncedEventIds.size > 0) {
+        pendingQueue = pendingQueue.filter((a) => !syncedEventIds.has(a.eventId));
+        savePendingQueue();
+        if (totalSynced > 0) {
+          showToast(`Sincronizados ${totalSynced} registro(s) con el servidor LAN.`, 'success');
+        }
+      }
+    }
+
+    // 3. Descargar estado fresco del evento activo para recibir ingresos de otras tabletas
+    if (currentEvent) {
+      const { event } = await apiFetch(`/api/events/${encodeURIComponent(currentEvent.id)}`, { timeoutMs: 5000 });
+      currentEvent = event;
+      checkins = mergePendingIntoCheckins(event.id, event.checkins || {});
+      sentStatus = event.sentStatus || {};
+      customEmails = event.customEmails || {};
+      saveEventCache({ ...event, checkins });
+      updateStatsAndAttendance();
+      renderPasses();
+      renderSendList();
+    }
+
+    if (showFeedback && pendingQueue.length === 0) {
+      showToast('Todo sincronizado al día con el servidor LAN.', 'success');
+    }
+  } catch {
+    isOnline = false;
+    if (showFeedback) {
+      showToast('Sin conexión al servidor LAN. Los cambios siguen guardados en la tableta.', 'warning');
+    }
+  } finally {
+    isSyncing = false;
+    renderSyncBadge();
+  }
+}
+
+async function manualSyncNow() {
+  await syncPendingAndRefresh(true);
 }
 
 // =========================================================================
 // CARGA DE EVENTOS Y SINCRONIZACIÓN LAN (SSE)
 // =========================================================================
-function setSyncIndicator(online) {
-  const badge = document.getElementById('sync-badge');
-  if (!badge) return;
-  if (online) {
-    badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0';
-    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> LAN En Vivo';
-  } else {
-    badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0';
-    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Reconectando';
-  }
-}
-
 function connectSSE(eventId) {
   if (eventSource) {
     eventSource.close();
@@ -157,14 +365,24 @@ function connectSSE(eventId) {
   if (!eventId) return;
 
   eventSource = new EventSource(`/api/events/${encodeURIComponent(eventId)}/stream`);
-  eventSource.addEventListener('connected', () => setSyncIndicator(true));
+  eventSource.addEventListener('connected', () => {
+    const wasOffline = !isOnline || pendingQueue.length > 0;
+    setSyncIndicator(true);
+    if (wasOffline) {
+      syncPendingAndRefresh(false);
+    }
+  });
   eventSource.onopen = () => setSyncIndicator(true);
   eventSource.onerror = () => setSyncIndicator(false);
 
   eventSource.addEventListener('checkin', (e) => {
     try {
       const payload = JSON.parse(e.data);
-      checkins = payload.checkins || {};
+      checkins = mergePendingIntoCheckins(eventId, payload.checkins || {});
+      if (currentEvent && currentEvent.id === eventId) {
+        currentEvent.checkins = checkins;
+        saveEventCache(currentEvent);
+      }
       updateStatsAndAttendance();
       renderPasses();
     } catch {}
@@ -173,7 +391,11 @@ function connectSSE(eventId) {
   eventSource.addEventListener('reset', (e) => {
     try {
       const payload = JSON.parse(e.data);
-      checkins = payload.checkins || {};
+      checkins = mergePendingIntoCheckins(eventId, payload.checkins || {});
+      if (currentEvent && currentEvent.id === eventId) {
+        currentEvent.checkins = checkins;
+        saveEventCache(currentEvent);
+      }
       updateStatsAndAttendance();
       renderPasses();
     } catch {}
@@ -183,6 +405,10 @@ function connectSSE(eventId) {
     try {
       const payload = JSON.parse(e.data);
       sentStatus = payload.sentStatus || {};
+      if (currentEvent && currentEvent.id === eventId) {
+        currentEvent.sentStatus = sentStatus;
+        saveEventCache(currentEvent);
+      }
       renderSendList();
     } catch {}
   });
@@ -191,6 +417,10 @@ function connectSSE(eventId) {
     try {
       const payload = JSON.parse(e.data);
       customEmails = payload.customEmails || {};
+      if (currentEvent && currentEvent.id === eventId) {
+        currentEvent.customEmails = customEmails;
+        saveEventCache(currentEvent);
+      }
       renderSendList();
     } catch {}
   });
@@ -207,8 +437,19 @@ function connectSSE(eventId) {
 }
 
 async function refreshEventsListAndSelect(preferredId) {
-  const { events } = await apiFetch('/api/events');
-  eventsSummary = events || [];
+  let events = [];
+  try {
+    const res = await apiFetch('/api/events', { timeoutMs: 4000 });
+    events = res.events || [];
+    saveEventsCache(events);
+    setSyncIndicator(true);
+  } catch {
+    events = loadEventsCache();
+    setSyncIndicator(false);
+    if (!events.length) throw new Error('Sin conexión y sin caché local.');
+  }
+
+  eventsSummary = events;
   renderEventSelector();
 
   const savedId = preferredId || localStorage.getItem('ccg_qr_active_event_id') || 'licenciatura-2026';
@@ -234,14 +475,29 @@ async function onEventSelectorChange(eventId) {
 }
 
 async function selectEvent(eventId, skipSse = false) {
-  const { event } = await apiFetch(`/api/events/${encodeURIComponent(eventId)}`);
+  let event = null;
+  try {
+    const res = await apiFetch(`/api/events/${encodeURIComponent(eventId)}`, { timeoutMs: 4500 });
+    event = res.event;
+    setSyncIndicator(true);
+  } catch {
+    event = loadEventCache(eventId);
+    setSyncIndicator(false);
+    if (!event) {
+      showToast('No se pudo cargar el evento sin conexión.', 'error');
+      return;
+    }
+    showToast('Modo sin red: mostrando copia guardada en la tableta.', 'warning');
+  }
+
   currentEvent = event;
   localStorage.setItem('ccg_qr_active_event_id', event.id);
 
   studentsData = Array.isArray(event.students) ? event.students : [];
-  checkins = event.checkins || {};
+  checkins = mergePendingIntoCheckins(event.id, event.checkins || {});
   sentStatus = event.sentStatus || {};
   customEmails = event.customEmails || {};
+  saveEventCache({ ...event, checkins });
 
   rowFilter = 'all';
   courseFilter = 'all';
@@ -253,7 +509,6 @@ async function selectEvent(eventId, skipSse = false) {
   const sel = document.getElementById('event-selector');
   if (sel) sel.value = event.id;
 
-  // Actualizar campos de Ajustes
   document.getElementById('edit-event-name').value = event.name || '';
   document.getElementById('edit-event-prefix').value = event.codePrefix || 'EVT';
   document.getElementById('edit-event-userows').checked = event.useRows !== false;
@@ -273,7 +528,7 @@ async function selectEvent(eventId, skipSse = false) {
   updateStatsAndAttendance();
   renderSendList();
 
-  if (!skipSse) {
+  if (!skipSse && isOnline) {
     connectSSE(event.id);
   }
 }
@@ -1227,31 +1482,72 @@ async function registerCheckin(code, rerenderBox = true) {
   const inv = invitations.find((i) => i.code === code);
   if (!inv) return;
 
-  try {
-    const res = await apiFetch(`/api/events/${encodeURIComponent(currentEvent.id)}/checkins`, {
-      method: 'POST',
-      body: JSON.stringify({ code, device: navigator.userAgent.slice(0, 45) }),
-    });
-    checkins = res.checkins || {};
+  const ts = Date.now();
+  const time = new Date(ts).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const device = navigator.userAgent.slice(0, 45);
+  const wasAlreadyIn = Boolean(checkins[code]);
+
+  if (!wasAlreadyIn) {
+    checkins[code] = { time, ts, device };
+    currentEvent.checkins = checkins;
+    saveEventCache(currentEvent);
     updateStatsAndAttendance();
     renderPasses();
     if (rerenderBox) {
-      renderVerificationResult(inv, Boolean(res.alreadyIn));
+      renderVerificationResult(inv, false);
+    }
+  }
+
+  try {
+    const res = await apiFetch(`/api/events/${encodeURIComponent(currentEvent.id)}/checkins`, {
+      method: 'POST',
+      body: JSON.stringify({ code, ts, time, device }),
+      timeoutMs: 3500,
+    });
+    setSyncIndicator(true);
+    checkins = mergePendingIntoCheckins(currentEvent.id, res.checkins || {});
+    currentEvent.checkins = checkins;
+    saveEventCache(currentEvent);
+    updateStatsAndAttendance();
+    renderPasses();
+    if (rerenderBox) {
+      renderVerificationResult(inv, Boolean(res.alreadyIn && !wasAlreadyIn));
     }
     showToast(res.alreadyIn ? `Ya había ingresado: ${inv.guestName}` : `Ingreso registrado: ${inv.guestName}`, res.alreadyIn ? 'warning' : 'success');
   } catch (err) {
-    showToast(err.message, 'error');
+    if (err && err.status && err.status < 500) {
+      showToast(err.message, 'error');
+      return;
+    }
+    setSyncIndicator(false);
+    enqueueOfflineAction({ eventId: currentEvent.id, type: 'checkin', code, ts, time, device });
+    showToast(`Guardado en tableta (pendiente): ${inv.guestName}`, 'warning');
   }
 }
 
 async function removeCheckin(code) {
   if (!currentEvent) return;
   const inv = invitations.find((i) => i.code === code);
+  const ts = Date.now();
+
+  delete checkins[code];
+  currentEvent.checkins = checkins;
+  saveEventCache(currentEvent);
+  updateStatsAndAttendance();
+  renderPasses();
+  if (inv) {
+    renderVerificationResult(inv, false);
+  }
+
   try {
     const res = await apiFetch(`/api/events/${encodeURIComponent(currentEvent.id)}/checkins/${encodeURIComponent(code)}`, {
       method: 'DELETE',
+      timeoutMs: 3500,
     });
-    checkins = res.checkins || {};
+    setSyncIndicator(true);
+    checkins = mergePendingIntoCheckins(currentEvent.id, res.checkins || {});
+    currentEvent.checkins = checkins;
+    saveEventCache(currentEvent);
     updateStatsAndAttendance();
     renderPasses();
     if (inv) {
@@ -1259,7 +1555,13 @@ async function removeCheckin(code) {
     }
     showToast('Marca de ingreso anulada.', 'info');
   } catch (err) {
-    showToast(err.message, 'error');
+    if (err && err.status && err.status < 500) {
+      showToast(err.message, 'error');
+      return;
+    }
+    setSyncIndicator(false);
+    enqueueOfflineAction({ eventId: currentEvent.id, type: 'remove', code, ts });
+    showToast('Anulación guardada en tableta (pendiente).', 'warning');
   }
 }
 
@@ -1691,6 +1993,30 @@ async function loadServerHealth() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  loadPendingQueue();
+  renderSyncBadge();
+
+  if ('serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  window.addEventListener('online', () => {
+    setSyncIndicator(true);
+    syncPendingAndRefresh(false);
+  });
+
+  window.addEventListener('offline', () => {
+    setSyncIndicator(false);
+    showToast('Sin red Wi-Fi. La tableta sigue operando en modo local.', 'warning');
+  });
+
+  // Reintento automático cada 8s si hay cola pendiente o se perdió la conexión
+  setInterval(() => {
+    if (!isOnline || pendingQueue.length > 0) {
+      syncPendingAndRefresh(false);
+    }
+  }, 8000);
+
   document.getElementById('filter-search').addEventListener('input', (e) => {
     searchQuery = e.target.value;
     document.getElementById('btn-clear-search').classList.toggle('hidden', !searchQuery);
@@ -1706,6 +2032,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadServerHealth();
   try {
     await refreshEventsListAndSelect();
+    if (pendingQueue.length > 0 && isOnline) {
+      await syncPendingAndRefresh(false);
+    }
   } catch (err) {
     showToast('No se pudo conectar con el servidor LAN.', 'error');
   }

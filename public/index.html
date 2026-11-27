@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
 
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/vendor/tailwindcss.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -22,11 +22,11 @@
       },
     };
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/qrious@4.0.2/dist/qrious.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="/vendor/qrious.min.js"></script>
+  <script src="/vendor/qrcode.min.js"></script>
+  <script src="/vendor/html2canvas.min.js"></script>
+  <script src="/vendor/jszip.min.js"></script>
+  <script src="/vendor/html5-qrcode.min.js"></script>
 
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -45,10 +45,10 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2">
               <h1 id="header-event-title" class="font-serif text-base md:text-lg font-bold leading-tight truncate">Licenciatura 2026</h1>
-              <span id="sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
+              <button id="sync-badge" type="button" onclick="manualSyncNow()" title="Estado de sincronización LAN (toca para sincronizar)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0 cursor-pointer">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                 LAN En Vivo
-              </span>
+              </button>
             </div>
             <p id="header-subtitle" class="text-[11px] text-slate-400 truncate">Colegio Cerro Grande • QR Eventos</p>
           </div>

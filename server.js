@@ -452,15 +452,75 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 200, { ok: true, alreadyIn: true, checkin: existing, checkins: ev.checkins });
       }
 
+      const ts = typeof body.ts === 'number' && Number.isFinite(body.ts) ? body.ts : Date.now();
+      const time =
+        typeof body.time === 'string' && body.time.trim()
+          ? body.time.trim().slice(0, 20)
+          : new Date(ts).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
       const checkin = {
-        time: new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        ts: Date.now(),
+        time,
+        ts,
         device: String(body.device || '').slice(0, 60),
       };
       ev.checkins[code] = checkin;
       saveDb(db);
       broadcastEvent(ev.id, 'checkin', { code, checkin, checkins: ev.checkins });
       return sendJson(res, 200, { ok: true, alreadyIn: false, checkin, checkins: ev.checkins });
+    }
+
+    // POST /api/events/:id/sync (fusión sin pérdida de cola offline)
+    if (req.method === 'POST' && parts[3] === 'sync' && parts.length === 4) {
+      const body = await readJsonBody(req);
+      const actions = Array.isArray(body.actions) ? [...body.actions] : [];
+      actions.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+
+      ev.checkins = ev.checkins || {};
+      let changed = false;
+      let applied = 0;
+
+      for (const act of actions) {
+        if (!act || !act.code) continue;
+        const code = String(act.code).trim();
+        const actTs = typeof act.ts === 'number' && Number.isFinite(act.ts) ? act.ts : Date.now();
+        const actTime =
+          typeof act.time === 'string' && act.time.trim()
+            ? act.time.trim().slice(0, 20)
+            : new Date(actTs).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+        if (act.type === 'checkin') {
+          const existing = ev.checkins[code];
+          if (!existing || actTs < (Number(existing.ts) || Infinity)) {
+            ev.checkins[code] = {
+              time: actTime,
+              ts: actTs,
+              device: String(act.device || '').slice(0, 60),
+            };
+            changed = true;
+            applied++;
+          }
+        } else if (act.type === 'remove') {
+          const existing = ev.checkins[code];
+          if (existing && actTs >= (Number(existing.ts) || 0)) {
+            delete ev.checkins[code];
+            changed = true;
+            applied++;
+          }
+        }
+      }
+
+      if (changed) {
+        saveDb(db);
+        broadcastEvent(ev.id, 'checkin', { code: null, checkin: null, checkins: ev.checkins });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        applied,
+        checkins: ev.checkins,
+        sentStatus: ev.sentStatus || {},
+        customEmails: ev.customEmails || {},
+      });
     }
 
     // POST /api/events/:id/checkins/reset
